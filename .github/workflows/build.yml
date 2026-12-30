@@ -1,0 +1,29 @@
+name: Build Ditty
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows, args: "-DCMAKE_GENERATOR_PLATFORM=x64" }
+          - { os: macos-latest, name: macOS, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${{ matrix.args }}"
+        shell: bash
+      - run: cmake --build build --config Release --target Ditty_VST3 --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ditty-${{ matrix.name }}
+          path: build/Ditty_artefacts/Release/VST3
+      # Runs after the upload, so the plugin is downloadable even if this step complains
+      - name: Validate with pluginval
+        if: matrix.name == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath .
+          $p = Start-Process ./pluginval.exe -ArgumentList '--strictness-level 5 --validate build/Ditty_artefacts/Release/VST3/Ditty.vst3' -Wait -PassThru -NoNewWindow
+          exit $p.ExitCode
