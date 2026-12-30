@@ -4,10 +4,13 @@
 
 namespace theme
 {
-const juce::Colour chassis { 0xffb3c4c1 }, panel { 0xffc7d4d1 }, ink { 0xff14211f }, muted { 0xff3f5450 },
-                   screen { 0xff12201e }, screenLine { 0xff20332f }, screenBeat { 0xff304943 }, screenText { 0xff9db8b1 },
-                   note { 0xfff6d25a }, action { 0xffd9432a }, white { 0xfffbfdfc };
+const juce::Colour text { 0xfff1ecec }, muted { 0xffb0a5a7 }, key { 0xff26272c }, keyTop { 0xff3a3b42 }, groove { 0xff060607 },
+                   screen { 0xff070708 }, screenLine { 0xff17141a }, screenBeat { 0xff3a1a22 }, screenText { 0xffc08f98 },
+                   neon { 0xffff2742 }, hot { 0xffffb3bb }, deep { 0xff8c0d20 }, lit { 0xff4a0c17 }, white { 0xffffffff };
 }
+
+// Soft light around a shape, brightest at its edge.
+void neonGlow (juce::Graphics&, juce::Rectangle<float>, float corner, float spread, float strength = 1.0f);
 
 class DittyLook final : public juce::LookAndFeel_V4
 {
@@ -70,12 +73,13 @@ private:
     DittyProcessor& proc;
 };
 
-// Everything is laid out once at 980 x 763 and scaled as a whole.
+// Everything is laid out once at 980 x 763 inside a metal frame, and scaled as a whole.
 class DittyEditor final : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget,
                           public juce::DragAndDropContainer, private juce::Timer
 {
 public:
-    static constexpr int baseWidth = 980, baseHeight = 763;
+    static constexpr int baseWidth = 980, baseHeight = 763, trim = 36,
+                         fullWidth = baseWidth + trim * 2, fullHeight = baseHeight + trim * 2;
 
     explicit DittyEditor (DittyProcessor&);
     ~DittyEditor() override;
@@ -101,6 +105,7 @@ private:
     using APVTS = juce::AudioProcessorValueTreeState;
 
     void paintCanvas (juce::Graphics&);
+    void renderMetal (float pixelScale);
     void layoutCanvas();
     void timerCallback() override;
     void refresh();
@@ -123,6 +128,7 @@ private:
     juce::OwnedArray<APVTS::ComboBoxAttachment> comboLinks;
     std::unique_ptr<APVTS::ButtonAttachment> followLink, callLink;
     juce::String status, variationSource, historyText;
+    juce::Image metal; // the frame and faceplate, redrawn only when the window size changes
     int seenVersion = 0, statusTicks = 0;
     bool seenSync = true, dragging = false, fileOver = false;
     double seenBpm = 0;

@@ -37,4 +37,4 @@ Then put `Ditty.vst3` in `C:\Program Files\Common Files\VST3` and rescan. In Rea
 
 ## Licences
 
-Ditty uses JUCE 8, which is AGPLv3 or a commercial JUCE licence. Read the terms at juce.com before you sell or distribute it. The fonts (Fira Sans, Archivo Black) are under the SIL Open Font License.
+Ditty uses JUCE 8, which is AGPLv3 or a commercial JUCE licence. Read the terms at juce.com before you sell or distribute it. The fonts (Chakra Petch, Zen Dots) are under the SIL Open Font License.

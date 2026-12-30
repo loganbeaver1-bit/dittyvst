@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Ditty VERSION 1.2.0 LANGUAGES C CXX)
+project(Ditty VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,7 +31,7 @@ juce_add_plugin(Ditty
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
 juce_add_binary_data(DittyAssets SOURCES
-    Assets/FiraSans-Medium.ttf Assets/FiraSans-Bold.ttf Assets/ArchivoBlack-Regular.ttf)
+    Assets/ChakraPetch-Medium.ttf Assets/ChakraPetch-Bold.ttf Assets/ZenDots-Regular.ttf)
 
 target_sources(Ditty PRIVATE Source/Engine.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
 target_compile_definitions(Ditty PUBLIC

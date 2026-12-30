@@ -84,7 +84,11 @@ int main (int argc, char** argv)
     p.params.getParameter ("sync")->setValueNotifyingHost (0); p.params.getParameter ("callresponse")->setValueNotifyingHost (1); p.generate(); p.makeVariation();
     t.playing = false; p.auditioning = true; { float pk = 0; Transport u; run (p, u, 9, 512, pk); check (pk > 0.02f, "Play button works with the DAW stopped"); }
     ed.reset (p.createEditor()); MessageManager::getInstance()->runDispatchLoopUntil (300); shot (*ed, out.getChildFile ("arp.png"));
-    ed->setSize (686, 534); shot (*ed, out.getChildFile ("small.png")); ed.reset();
+    ed->setSize (737, 585); shot (*ed, out.getChildFile ("small.png"));
+    { Image img (Image::ARGB, ed->getWidth(), ed->getHeight(), true, SoftwareImageType()); Graphics g (img); ed->paintEntireComponent (g, false);
+      const double t0 = Time::getMillisecondCounterHiRes(); for (int i = 0; i < 40; ++i) ed->paintEntireComponent (g, false);
+      const double ms = (Time::getMillisecondCounterHiRes() - t0) / 40; check (ms < 33, "full window redraw takes " + String (ms, 1) + " ms"); }
+    ed.reset();
 
     // Example melodies
     struct Ex { const char* name; std::vector<int> traits; int key, scale, rate; float bpm; bool cr = false; };

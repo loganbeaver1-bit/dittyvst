@@ -5,29 +5,51 @@ using namespace juce;
 
 // ================================================================ look
 
-DittyLook::DittyLook()
+void neonGlow (Graphics& g, Rectangle<float> r, float corner, float spread, float strength)
 {
-    medium = Typeface::createSystemTypefaceFor (BinaryData::FiraSansMedium_ttf, BinaryData::FiraSansMedium_ttfSize);
-    bold   = Typeface::createSystemTypefaceFor (BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize);
-    black  = Typeface::createSystemTypefaceFor (BinaryData::ArchivoBlackRegular_ttf, BinaryData::ArchivoBlackRegular_ttfSize);
-    setColour (ComboBox::textColourId, theme::ink);
-    setColour (PopupMenu::backgroundColourId, theme::white);
-    setColour (PopupMenu::textColourId, theme::ink);
-    setColour (PopupMenu::highlightedBackgroundColourId, theme::ink);
-    setColour (PopupMenu::highlightedTextColourId, theme::note);
-    setColour (Slider::textBoxTextColourId, theme::ink);
-    setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    setColour (Slider::textBoxHighlightColourId, theme::note);
-    setColour (Label::textColourId, theme::ink);
-    setColour (TextEditor::textColourId, theme::ink);
-    setColour (TextEditor::backgroundColourId, theme::white);
-    setColour (TextEditor::highlightColourId, theme::note);
-    setColour (TextEditor::highlightedTextColourId, theme::ink);
-    setColour (TextEditor::focusedOutlineColourId, theme::ink);
-    setColour (CaretComponent::caretColourId, theme::ink);
+    constexpr int layers = 6;
+    for (int i = layers; i > 0; --i)
+    {
+        const float grow = spread * (float) i / (float) layers;
+        g.setColour (theme::neon.withAlpha (0.085f * strength));
+        g.fillRoundedRectangle (r.expanded (grow), corner + grow);
+    }
 }
 
-Font DittyLook::text (float size, bool b) const { return Font (FontOptions (b ? bold : medium).withHeight (size)); }
+// A raised metal key: vertical shading, a light top edge and a dark bottom one.
+static void metalKey (Graphics& g, Rectangle<float> r, float corner, bool over, bool down, float alpha)
+{
+    g.setColour (Colours::black.withAlpha (0.55f * alpha));
+    g.fillRoundedRectangle (r.translated (0, 1.5f), corner);
+    auto top = (over ? theme::keyTop.brighter (0.25f) : theme::keyTop).withMultipliedAlpha (alpha), bottom = (over ? theme::key.brighter (0.15f) : theme::key).withMultipliedAlpha (alpha);
+    if (down) std::swap (top, bottom);
+    g.setGradientFill (ColourGradient (top, 0, r.getY(), bottom, 0, r.getBottom(), false));
+    g.fillRoundedRectangle (r, corner);
+    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.24f * alpha), 0, r.getY(), Colours::white.withAlpha (0.03f * alpha), 0, r.getBottom(), false));
+    g.drawRoundedRectangle (r.reduced (0.5f), corner, 1.0f);
+}
+
+DittyLook::DittyLook()
+{
+    medium = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchMedium_ttf, BinaryData::ChakraPetchMedium_ttfSize);
+    bold   = Typeface::createSystemTypefaceFor (BinaryData::ChakraPetchBold_ttf, BinaryData::ChakraPetchBold_ttfSize);
+    black  = Typeface::createSystemTypefaceFor (BinaryData::ZenDotsRegular_ttf, BinaryData::ZenDotsRegular_ttfSize);
+    for (int id : { (int) ComboBox::textColourId, (int) PopupMenu::textColourId, (int) Slider::textBoxTextColourId, (int) Label::textColourId,
+                    (int) TextEditor::textColourId, (int) TextEditor::highlightedTextColourId, (int) TooltipWindow::textColourId, (int) PopupMenu::highlightedTextColourId })
+        setColour (id, theme::text);
+    setColour (PopupMenu::backgroundColourId, Colour (0xff141417));
+    setColour (PopupMenu::highlightedBackgroundColourId, theme::deep);
+    setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+    setColour (Slider::textBoxHighlightColourId, theme::deep);
+    setColour (TextEditor::backgroundColourId, theme::screen);
+    setColour (TextEditor::highlightColourId, theme::deep);
+    setColour (TextEditor::focusedOutlineColourId, theme::neon);
+    setColour (CaretComponent::caretColourId, theme::neon);
+    setColour (TooltipWindow::backgroundColourId, Colour (0xff141417));
+    setColour (TooltipWindow::outlineColourId, theme::deep);
+}
+
+Font DittyLook::text (float size, bool b) const { return Font (FontOptions (b ? bold : medium).withHeight (size * 1.12f)); }
 Font DittyLook::logo (float size) const         { return Font (FontOptions (black).withHeight (size)); }
 Typeface::Ptr DittyLook::getTypefaceForFont (const Font& f)
 {
@@ -37,37 +59,49 @@ Typeface::Ptr DittyLook::getTypefaceForFont (const Font& f)
 void DittyLook::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
 {
     const auto style = b.getProperties()["style"].toString();
-    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    Colour fill = b.getToggleState() ? theme::ink : style == "action" ? theme::action : style == "strong" ? theme::ink : theme::white.withAlpha (0.62f);
-    if (over && b.isEnabled()) fill = b.getToggleState() || style.isNotEmpty() ? fill.brighter (0.18f) : theme::white;
-    if (down) fill = fill.darker (0.15f);
-    if (! b.isEnabled()) fill = fill.withMultipliedAlpha (0.45f);
-    g.setColour (fill);
-    g.fillRoundedRectangle (r, 5.0f);
-    if (b.hasKeyboardFocus (true))
+    const float alpha = b.isEnabled() ? 1.0f : 0.45f;
+    auto r = b.getLocalBounds().toFloat().reduced (1.0f).withTrimmedBottom (1.0f);
+    over = over && b.isEnabled();
+
+    if (style == "action")
     {
-        g.setColour (theme::action);
-        g.drawRoundedRectangle (r.reduced (1.0f), 4.0f, 2.0f);
+        g.setGradientFill (ColourGradient (over ? Colour (0xffff3a52) : Colour (0xffe81f3a), 0, r.getY(), down ? Colour (0xff7d0a1c) : Colour (0xffa80f26), 0, r.getBottom(), false));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (theme::hot.withAlpha (0.75f));
+        g.drawRoundedRectangle (r.reduced (0.75f), 4.0f, 1.5f);
     }
+    else if (b.getToggleState())
+    {
+        g.setGradientFill (ColourGradient (theme::lit.brighter (over ? 0.25f : 0.1f), 0, r.getY(), Colour (0xff24060c), 0, r.getBottom(), false));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (theme::neon);
+        g.drawRoundedRectangle (r.reduced (0.75f), 4.0f, 1.6f);
+    }
+    else
+    {
+        metalKey (g, r, 4.0f, over, down, alpha);
+        if (style == "strong") { g.setColour (theme::neon.withAlpha (0.7f * alpha)); g.drawRoundedRectangle (r.reduced (0.75f), 4.0f, 1.4f); }
+    }
+    if (b.hasKeyboardFocus (true)) { g.setColour (theme::white); g.drawRoundedRectangle (r.reduced (3.0f), 2.5f, 1.2f); }
 }
 
 void DittyLook::drawButtonText (Graphics& g, TextButton& b, bool, bool)
 {
     const auto style = b.getProperties()["style"].toString();
-    g.setColour ((b.getToggleState() ? theme::note : style.isNotEmpty() ? theme::white : theme::ink).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
-    g.setFont (text (style == "action" ? 21.0f : 15.0f, style.isNotEmpty()));
+    g.setColour ((b.getToggleState() || style == "action" ? theme::white : theme::text).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.42f));
+    g.setFont (text (style == "action" ? 22.0f : 14.2f, style.isNotEmpty() || b.getToggleState()));
     g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 0), Justification::centred, 1, 0.8f);
 }
 
-void DittyLook::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& c)
+void DittyLook::drawComboBox (Graphics& g, int w, int h, bool down, int, int, int, int, ComboBox& c)
 {
-    g.setColour (theme::white.withAlpha (c.isMouseOver (true) ? 1.0f : 0.62f));
-    g.fillRoundedRectangle (0.5f, 0.5f, (float) w - 1, (float) h - 1, 5.0f);
-    if (c.hasKeyboardFocus (true)) { g.setColour (theme::action); g.drawRoundedRectangle (1.5f, 1.5f, (float) w - 3, (float) h - 3, 4.0f, 2.0f); }
+    auto r = Rectangle<int> (w, h).toFloat().reduced (1.0f).withTrimmedBottom (1.0f);
+    metalKey (g, r, 4.0f, c.isMouseOver (true), down, 1.0f);
+    if (c.hasKeyboardFocus (true)) { g.setColour (theme::white); g.drawRoundedRectangle (r.reduced (3.0f), 2.5f, 1.2f); }
     Path p;
     const float x = (float) w - 16, y = (float) h * 0.5f;
     p.startNewSubPath (x - 4, y - 2); p.lineTo (x, y + 3); p.lineTo (x + 4, y - 2);
-    g.setColour (theme::ink);
+    g.setColour (theme::neon);
     g.strokePath (p, PathStrokeType (2.0f));
 }
 
@@ -81,22 +115,156 @@ void DittyLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float
 {
     if (style == Slider::LinearBar)
     {
-        g.setColour (theme::white.withAlpha (s.isMouseOver (true) ? 1.0f : 0.62f));
-        g.fillRoundedRectangle (s.getLocalBounds().toFloat().reduced (0.5f), 5.0f);
+        auto r = s.getLocalBounds().toFloat().reduced (1.0f);
+        g.setColour (theme::groove);
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (s.isMouseOver (true) ? theme::neon : theme::deep);
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.2f);
         return;
     }
     const float cy = (float) y + (float) h * 0.5f, left = (float) x, right = (float) (x + w);
-    const float alpha = s.isEnabled() ? 1.0f : 0.4f;
-    g.setColour (theme::ink.withAlpha (0.28f * alpha));
-    g.fillRoundedRectangle (left, cy - 2, right - left, 4, 2);
+    g.setColour (theme::groove);
+    g.fillRoundedRectangle (left - 2, cy - 3.5f, right - left + 4, 7, 3.5f);
+    g.setColour (Colours::white.withAlpha (0.10f));
+    g.drawRoundedRectangle (left - 2, cy - 3.0f, right - left + 4, 7, 3.5f, 0.8f);
     if (const int stops = s.getProperties()["stops"]; stops > 1)
         for (int i = 0; i < stops; ++i)
-            g.fillRect (left + (right - left) * (float) i / (float) (stops - 1) - 0.75f, cy + 8, 1.5f, 5.0f);
-    g.setColour (theme::ink.withAlpha (alpha));
-    g.fillRoundedRectangle (left, cy - 2, pos - left, 4, 2);
-    g.fillEllipse (pos - 8, cy - 8, 16, 16);
-    g.setColour (s.hasKeyboardFocus (true) ? theme::action : theme::note.withAlpha (alpha));
-    g.fillEllipse (pos - 3.5f, cy - 3.5f, 7, 7);
+        {
+            const float sx = left + (right - left) * (float) i / (float) (stops - 1);
+            g.setColour (sx <= pos + 1 ? theme::neon : theme::muted.withAlpha (0.6f));
+            g.fillRect (sx - 0.75f, cy + 10, 1.5f, 5.0f);
+        }
+    if (pos > left + 1)
+    {
+        neonGlow (g, { left, cy - 1.5f, pos - left, 3 }, 1.5f, 6.0f, 0.9f);
+        g.setColour (theme::neon);
+        g.fillRoundedRectangle (left, cy - 1.5f, pos - left, 3, 1.5f);
+    }
+    // Machined knob with a lit centre
+    g.setColour (Colours::black.withAlpha (0.6f));
+    g.fillEllipse (pos - 9, cy - 7.5f, 18, 18);
+    g.setGradientFill (ColourGradient (Colour (0xff85868e), 0, cy - 9, Colour (0xff232429), 0, cy + 9, false));
+    g.fillEllipse (pos - 9, cy - 9, 18, 18);
+    g.setColour (Colour (0xff141416));
+    g.fillEllipse (pos - 6, cy - 6, 12, 12);
+    g.setColour (s.hasKeyboardFocus (true) ? theme::white : theme::neon);
+    g.fillEllipse (pos - 3, cy - 3, 6, 6);
+}
+
+// ================================================================ metal
+
+// Seamless brushed steel: random grain smeared along one direction.
+static Image brushedSteel (bool vertical, int seed)
+{
+    constexpr int size = 384, smear = 56;
+    std::vector<float> grain ((size_t) (size * size));
+    Random r (seed);
+    for (int y = 0; y < size; ++y)
+    {
+        std::vector<float> raw ((size_t) size);
+        for (auto& v : raw) v = r.nextFloat();
+        const float line = r.nextFloat() * 0.35f;
+        float sum = 0;
+        for (int i = 0; i < smear; ++i) sum += raw[(size_t) i];
+        for (int x = 0; x < size; ++x)
+        {
+            grain[(size_t) (y * size + x)] = (sum / smear - 0.5f) * 4.5f + line - 0.175f;
+            sum += raw[(size_t) ((x + smear) % size)] - raw[(size_t) x];
+        }
+    }
+    Image img (Image::ARGB, size, size, true, SoftwareImageType());
+    Image::BitmapData px (img, Image::BitmapData::writeOnly);
+    for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x)
+        {
+            const float v = jlimit (-1.0f, 1.0f, vertical ? grain[(size_t) (x * size + y)] : grain[(size_t) (y * size + x)]);
+            px.setPixelColour (x, y, (v > 0 ? Colours::white : Colours::black).withAlpha (std::abs (v) * (v > 0 ? 0.16f : 0.5f)));
+        }
+    return img;
+}
+
+static void hexBolt (Graphics& g, float cx, float cy, float size, float angle)
+{
+    g.setColour (Colours::black.withAlpha (0.65f));
+    g.fillEllipse (cx - size, cy - size + 1.5f, size * 2, size * 2);
+    g.setGradientFill (ColourGradient (Colour (0xff8b8c94), cx - size, cy - size, Colour (0xff1d1e22), cx + size, cy + size, false));
+    g.fillEllipse (cx - size, cy - size, size * 2, size * 2);
+    Path hex;
+    hex.addPolygon ({ cx, cy }, 6, size * 0.58f, angle);
+    g.setGradientFill (ColourGradient (Colour (0xff030304), cx, cy - size * 0.6f, Colour (0xff2c2d32), cx, cy + size * 0.6f, false));
+    g.fillPath (hex);
+}
+
+void DittyEditor::renderMetal (float pixelScale)
+{
+    static const Image across = brushedSteel (false, 7), down = brushedSteel (true, 21);
+    metal = Image (Image::RGB, roundToInt ((float) getWidth() * pixelScale), roundToInt ((float) getHeight() * pixelScale), true, SoftwareImageType());
+    Graphics g (metal);
+    g.addTransform (AffineTransform::scale ((float) metal.getWidth() / (float) fullWidth, (float) metal.getHeight() / (float) fullHeight));
+    const float w = (float) fullWidth, h = (float) fullHeight, t = (float) trim - 6;
+
+    // Frame: four mitred bars, each brushed along its length and lit from above
+    struct Bar { Point<float> a, b, c, d; Colour from, to; bool vertical; };
+    const Bar edges[] { { { 0, 0 }, { w, 0 }, { w - t, t }, { t, t }, Colour (0xff62636b), Colour (0xff34353b), false },
+                       { { 0, h }, { w, h }, { w - t, h - t }, { t, h - t }, Colour (0xff151518), Colour (0xff2f3036), false },
+                       { { 0, 0 }, { 0, h }, { t, h - t }, { t, t }, Colour (0xff484950), Colour (0xff232428), true },
+                       { { w, 0 }, { w, h }, { w - t, h - t }, { w - t, t }, Colour (0xff1b1c1f), Colour (0xff3a3b41), true } };
+    for (auto& b : edges)
+    {
+        Path p;
+        p.startNewSubPath (b.a); p.lineTo (b.b); p.lineTo (b.c); p.lineTo (b.d); p.closeSubPath();
+        g.setGradientFill (b.vertical ? ColourGradient (b.from, b.a.x, 0, b.to, b.d.x, 0, false) : ColourGradient (b.from, 0, b.a.y, b.to, 0, b.d.y, false));
+        g.fillPath (p);
+        g.setTiledImageFill (b.vertical ? down : across, 0, 0, 1.0f);
+        g.fillPath (p);
+    }
+    g.setColour (Colours::black.withAlpha (0.55f)); // the welded corners
+    for (auto& l : { Line<float> (0, 0, t, t), Line<float> (w, 0, w - t, t), Line<float> (0, h, t, h - t), Line<float> (w, h, w - t, h - t) }) g.drawLine (l, 1.2f);
+    g.setColour (Colours::white.withAlpha (0.28f));
+    g.fillRect (0.0f, 0.0f, w, 1.0f);
+
+    // Scratches and nicks on the frame
+    Random r (99);
+    for (int i = 0; i < 90; ++i)
+    {
+        const bool side = r.nextInt (3) == 0;
+        const float x = side ? (r.nextBool() ? r.nextFloat() * t : w - r.nextFloat() * t) : r.nextFloat() * w, y = side ? r.nextFloat() * h : (r.nextBool() ? r.nextFloat() * t : h - r.nextFloat() * t);
+        const float len = 3 + r.nextFloat() * 16, a = (r.nextFloat() - 0.5f) * 1.1f + (side ? MathConstants<float>::halfPi : 0.0f);
+        g.setColour ((r.nextInt (3) == 0 ? Colours::black : Colours::white).withAlpha (0.05f + r.nextFloat() * 0.14f));
+        g.drawLine (x, y, x + std::cos (a) * len, y + std::sin (a) * len, 0.7f);
+    }
+
+    // Recess, with neon light leaking out of the seam
+    auto seam = Rectangle<float> (t, t, w - t * 2, h - t * 2);
+    g.setColour (Colours::black);
+    g.fillRect (seam);
+    auto plate = seam.reduced (6);
+    neonGlow (g, plate, 3.0f, 5.0f, 2.6f);
+    g.setColour (theme::neon);
+    g.drawRoundedRectangle (plate.expanded (1.5f), 4.0f, 1.6f);
+
+    // Faceplate
+    g.setGradientFill (ColourGradient (Colour (0xff1d1e21), 0, plate.getY(), Colour (0xff101012), 0, plate.getBottom(), false));
+    g.fillRoundedRectangle (plate, 3.0f);
+    g.setTiledImageFill (across, 0, 0, 0.5f);
+    g.fillRoundedRectangle (plate, 3.0f);
+    g.setGradientFill (ColourGradient (Colours::transparentBlack, w * 0.5f, h * 0.42f, Colours::black.withAlpha (0.55f), 0, h, true)); // darker towards the edges
+    g.fillRoundedRectangle (plate, 3.0f);
+
+    // Bolts and vent slots
+    const float m = t * 0.5f;
+    int turn = 0;
+    for (float x : { m + 2, w * 0.25f, w * 0.75f, w - m - 2 }) for (float y : { m + 1, h - m - 1 }) hexBolt (g, x, y, 8.5f, 0.35f * (float) ++turn);
+    for (float y : { h * 0.5f }) for (float x : { m, w - m }) hexBolt (g, x, y, 8.5f, 0.4f * (float) ++turn);
+    for (int side = 0; side < 2; ++side)
+        for (int i = -5; i <= 5; ++i)
+        {
+            Path slot;
+            const float x = w * 0.5f + (float) i * 14, y = side == 0 ? 5.0f : h - t + 5;
+            slot.startNewSubPath (x + 3, y); slot.lineTo (x + 9, y); slot.lineTo (x + 3, y + t - 10); slot.lineTo (x - 3, y + t - 10); slot.closeSubPath();
+            g.setColour (Colours::black.withAlpha (0.9f)); g.fillPath (slot);
+            g.setColour (theme::neon.withAlpha (0.5f));    g.strokePath (slot, PathStrokeType (0.8f));
+        }
 }
 
 // ================================================================ piano roll
@@ -106,7 +274,9 @@ Rectangle<float> RollView::grid() const { return getLocalBounds().toFloat().with
 void RollView::paint (Graphics& g)
 {
     g.setColour (theme::screen);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
+    g.setColour (theme::deep);
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 5.0f, 1.5f);
     auto p = editor.proc.current().pattern;
     auto area = grid();
 
@@ -153,18 +323,33 @@ void RollView::paint (Graphics& g)
     {
         const bool answer = p->isResponse (i);
         const float x = xFor (i * p->phraseBeats), w = xFor (jmin (p->lengthBeats, (i + 1) * p->phraseBeats)) - x;
-        if (answer) { g.setColour (theme::screenText.withAlpha (0.10f)); g.fillRect (x, area.getY(), w, area.getHeight()); }
+        if (answer) { g.setColour (theme::neon.withAlpha (0.09f)); g.fillRect (x, area.getY(), w, area.getHeight()); }
         g.setColour (theme::screenText);
         if (w > 90) g.drawText (answer ? "Response" : "Call", Rectangle<float> (x + 24, area.getY() - 18, w - 26, 15), Justification::centredLeft);
     }
+    const bool glow = p->notes.size() < 600; // big imported files skip it to stay smooth
     for (auto& n : p->notes)
     {
         const float x = xFor (n.start), w = jmax (2.0f, xFor (n.start + n.length) - x - 1.0f);
         const bool active = playhead >= n.start && playhead < n.start + n.length;
-        g.setColour (active ? theme::white : theme::note.interpolatedWith (theme::screen, 0.45f * (1.0f - (float) n.velocity / 127.0f)));
-        g.fillRoundedRectangle (x, yFor (n.pitch) + 0.5f, w, jmax (2.0f, row - 1.0f), jmin (2.5f, row * 0.3f));
+        const Rectangle<float> bar (x, yFor (n.pitch) + 0.5f, w, jmax (2.0f, row - 1.0f));
+        const float corner = jmin (2.5f, row * 0.3f), power = (float) n.velocity / 127.0f;
+        if (glow || active) neonGlow (g, bar, corner, active ? 9.0f : 4.5f, active ? 1.6f : 0.5f + power * 0.6f);
+        g.setColour (active ? theme::white : theme::neon.interpolatedWith (theme::screen, 0.45f * (1.0f - power)));
+        g.fillRoundedRectangle (bar, corner);
+        if (! active && bar.getHeight() > 4 && w > 4) // hot filament along the middle, like a neon tube
+        {
+            g.setColour (theme::hot.withAlpha (0.35f + 0.5f * power));
+            g.fillRoundedRectangle (bar.reduced (1.5f, bar.getHeight() * 0.36f), 1.0f);
+        }
     }
-    if (playhead >= 0) { g.setColour (theme::action.brighter (0.3f)); g.fillRect (xFor (playhead) - 1, area.getY() - 4, 2.0f, area.getHeight() + 4); }
+    if (playhead >= 0)
+    {
+        const Rectangle<float> line (xFor (playhead) - 1, area.getY() - 4, 2.0f, area.getHeight() + 4);
+        neonGlow (g, line, 1.0f, 8.0f, 1.0f);
+        g.setColour (theme::white);
+        g.fillRect (line);
+    }
 }
 
 void RollView::setPlayhead (double b) { if (std::abs (b - playhead) > 1.0e-4) { playhead = b; repaint(); } }
@@ -174,11 +359,14 @@ void DragTile::mouseDrag (const MouseEvent& e) { if (e.getDistanceFromDragStart(
 void DragTile::paint (Graphics& g)
 {
     const bool ready = editor.proc.current().pattern != nullptr;
-    auto r = getLocalBounds().toFloat().reduced (1.0f);
-    g.setColour (theme::note.withAlpha (ready ? 1.0f : 0.4f).brighter (isMouseOver() && ready ? 0.25f : 0.0f));
-    g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (theme::ink.withAlpha (ready ? 1.0f : 0.5f));
+    const float alpha = ready ? 1.0f : 0.4f;
+    auto r = getLocalBounds().toFloat().reduced (1.0f).withTrimmedBottom (1.0f);
+    g.setGradientFill (ColourGradient (isMouseOver() && ready ? Colour (0xff5e101e) : Colour (0xff35090f), 0, r.getY(), Colour (0xff12070a), 0, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (theme::neon.withAlpha (alpha));
+    g.drawRoundedRectangle (r.reduced (1.0f), 4.0f, 2.0f);
     for (int c = 0; c < 2; ++c) for (int d = 0; d < 3; ++d) g.fillEllipse (14.0f + (float) c * 7, r.getCentreY() - 8.5f + (float) d * 7, 3, 3);
+    g.setColour (theme::white.withAlpha (ready ? 1.0f : 0.45f));
     g.setFont (editor.look.text (17.0f, true));
     g.drawText ("Drag MIDI to your track", getLocalBounds().withTrimmedLeft (34).withTrimmedRight (8), Justification::centredLeft);
 }
@@ -194,13 +382,15 @@ void ArpSteps::paint (Graphics& g)
     {
         Rectangle<float> r ((float) i * w + 1, 0, w - 2, h);
         const bool used = i < len;
-        g.setColour (theme::screen.withAlpha (used ? 1.0f : 0.2f));
+        g.setColour (theme::screen.withAlpha (used ? 1.0f : 0.35f));
         g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (theme::deep.withAlpha (used ? 1.0f : 0.35f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
         if (! used) continue;
         const int v = s[(size_t) i];
         if (v == 0) { g.setColour (theme::screenText); g.fillRect (r.getCentreX() - 4, h * 0.5f - 1, 8.0f, 2.0f); }
-        else        { g.setColour (theme::note); g.fillRoundedRectangle (r.getX() + 2, h - (float) v * unit + 1, r.getWidth() - 4, unit - 1, 1.5f);
-                      g.setColour (theme::note.withAlpha (0.25f)); g.fillRect (r.getX() + 2, h - (float) (v - 1) * unit, r.getWidth() - 4, (float) (v - 1) * unit); }
+        else        { g.setColour (theme::neon); g.fillRoundedRectangle (r.getX() + 2, h - (float) v * unit + 1, r.getWidth() - 4, unit - 1, 1.5f);
+                      g.setColour (theme::neon.withAlpha (0.25f)); g.fillRect (r.getX() + 2, h - (float) (v - 1) * unit, r.getWidth() - 4, (float) (v - 1) * unit); }
     }
 }
 
@@ -267,6 +457,7 @@ DittyEditor::DittyEditor (DittyProcessor& p) : AudioProcessorEditor (p), proc (p
     callResponse.setClickingTogglesState (true);
     callLink = std::make_unique<APVTS::ButtonAttachment> (p.params, "callresponse", callResponse);
     bpm.setNumDecimalPlacesToDisplay (1);
+    callResponse.onClick = follow.onClick = [this] { canvas.repaint(); };
     for (auto* s : { &rate, &bars, &amount }) s->onValueChange = [this] { canvas.repaint(); };
 
     auto setSync = [this] (bool on)
@@ -320,26 +511,33 @@ DittyEditor::DittyEditor (DittyProcessor& p) : AudioProcessorEditor (p), proc (p
     layoutCanvas();
     refresh();
     setResizable (true, true);
-    getConstrainer()->setFixedAspectRatio ((double) baseWidth / baseHeight);
-    setResizeLimits (baseWidth * 7 / 10, baseHeight * 7 / 10, baseWidth * 2, baseHeight * 2);
-    setSize (baseWidth, baseHeight);
+    getConstrainer()->setFixedAspectRatio ((double) fullWidth / fullHeight);
+    setResizeLimits (fullWidth * 7 / 10, fullHeight * 7 / 10, fullWidth * 2, fullHeight * 2);
+    setSize (fullWidth, fullHeight);
+    setOpaque (true);
     startTimerHz (30);
 }
 
 DittyEditor::~DittyEditor() { setLookAndFeel (nullptr); }
 
-void DittyEditor::paint (Graphics& g) { g.fillAll (theme::chassis); }
+void DittyEditor::paint (Graphics& g)
+{
+    const float pixels = jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (metal.getWidth() != roundToInt ((float) getWidth() * pixels) || metal.getHeight() != roundToInt ((float) getHeight() * pixels)) renderMetal (pixels);
+    g.drawImage (metal, getLocalBounds().toFloat());
+}
+
 void DittyEditor::resized()
 {
     canvas.setBounds (0, 0, baseWidth, baseHeight);
-    canvas.setTransform (AffineTransform::scale ((float) getWidth() / (float) baseWidth, (float) getHeight() / (float) baseHeight));
+    canvas.setTransform (AffineTransform::translation ((float) trim, (float) trim).scaled ((float) getWidth() / (float) fullWidth, (float) getHeight() / (float) fullHeight));
 }
 
 void DittyEditor::paintOverChildren (Graphics& g)
 {
     if (! fileOver) return;
     g.fillAll (theme::screen.withAlpha (0.86f));
-    g.setColour (theme::note);
+    g.setColour (theme::neon);
     g.setFont (look.text (26.0f, true));
     g.drawText ("Drop to load this MIDI file", getLocalBounds(), Justification::centred);
 }
@@ -394,22 +592,42 @@ void DittyEditor::layoutCanvas()
 
 void DittyEditor::paintCanvas (Graphics& g)
 {
-    g.setColour (theme::ink);
-    g.setFont (look.logo (30.0f));
-    g.drawText ("Ditty", 16, 10, 120, 36, Justification::centredLeft);
+    // Light spilling from everything that is switched on
+    auto spill = [&] (Component& c, float spread, float strength) { if (c.isVisible()) neonGlow (g, c.getBounds().toFloat().reduced (1.0f), 4.0f, spread, strength); };
+    for (auto* c : chips) if (c->getToggleState()) spill (*c, 9.0f, 1.0f);
+    for (auto* b : { &syncDaw, &syncManual, &follow, &callResponse, &play }) if (b->getToggleState()) spill (*b, 9.0f, 1.0f);
+    spill (generate, 14.0f, 1.3f);
+    spill (roll, 8.0f, 0.55f);
+    if (proc.current().pattern != nullptr) spill (tile, 10.0f, 0.9f);
+
+    // Neon sign
+    GlyphArrangement sign;
+    sign.addLineOfText (look.logo (31.0f), "DITTY", 17.0f, 39.0f);
+    Path letters;
+    sign.createPath (letters);
+    for (int i = 7; i > 0; --i)
+    {
+        g.setColour (theme::neon.withAlpha (0.075f));
+        g.strokePath (letters, PathStrokeType ((float) i * 3.2f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+    g.setColour (theme::neon);
+    g.strokePath (letters, PathStrokeType (1.6f, PathStrokeType::curved));
+    g.setColour (Colour (0xffffe3e6));
+    g.fillPath (letters);
+    g.setColour (theme::muted);
     g.setFont (look.text (15.0f));
-    g.drawFittedText (status, 140, 10, at::right - 140, 36, Justification::centredRight, 2, 0.85f);
+    g.drawFittedText (status, 210, 10, at::right - 210, 36, Justification::centredRight, 2, 0.85f);
 
     auto label = [&] (const String& s, int x, int y, int w, Justification j = Justification::centredLeft)
     { g.setColour (theme::muted); g.setFont (look.text (14.0f)); g.drawText (s, x, y, w, 18, j); };
     auto value = [&] (const String& s, int x, int y, int w)
-    { g.setColour (theme::ink); g.setFont (look.text (15.0f, true)); g.drawText (s, x, y, w, 18, Justification::centredRight); };
+    { g.setColour (theme::text); g.setFont (look.text (15.0f, true)); g.drawText (s, x, y, w, 18, Justification::centredRight); };
 
     const int y = at::setup + 2;
     label ("Tempo", 16, y, 80);
     if (seenSync)
     {
-        g.setColour (theme::ink); g.setFont (look.text (17.0f, true));
+        g.setColour (theme::text); g.setFont (look.text (17.0f, true));
         g.drawText (String (proc.currentBpm(), 1), 152, y + 22, 68, 32, Justification::centred);
     }
     label ("Note rate", 246, y, 80);
@@ -420,15 +638,17 @@ void DittyEditor::paintCanvas (Graphics& g)
     const char* groups[] { "Mood", "Style", "Metalcore", "Motion", "Arpeggio" };
     for (int i = 0; i < 5; ++i) label (groups[i], 16, at::traits + i * 43 + (i == 4 ? 13 : 9), 68);
 
-    g.setColour (theme::ink);
+    g.setColour (theme::text);
     g.setFont (look.text (15.0f, true));
     g.drawFittedText (historyText, 352, at::make, 84, 54, Justification::centred, 2);
 
-    g.setColour (theme::ink.withAlpha (0.18f));
+    g.setColour (Colours::black);
     g.fillRect (16, at::variation - 6, at::right - 16, 1);
+    g.setColour (Colours::white.withAlpha (0.12f));
+    g.fillRect (16, at::variation - 5, at::right - 16, 1);
     const int v = at::variation + 8;
     label ("Variation of", 130, v, 180);
-    g.setColour (theme::ink); g.setFont (look.text (15.0f, true));
+    g.setColour (theme::text); g.setFont (look.text (15.0f, true));
     g.drawFittedText (variationSource, 130, v + 18, 180, 18, Justification::centredLeft, 1, 0.8f);
     g.drawText (String (roundToInt (amount.getValue())) + "%", 490, v, 50, 38, Justification::centredLeft);
     label ("Amount of change", 326, v - 6, 150);
