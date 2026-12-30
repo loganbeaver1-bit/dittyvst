@@ -33,7 +33,7 @@ int main()
             for (int t = -1; t < numTraits; ++t)
                 for (int k = 0; k < 6; ++k)
                 {
-                    Settings s; s.key = int (seed % 12); s.scale = sc; s.division = dv; s.octave = k % 5 - 2;
+                    Settings s; s.key = int (seed % 12); s.scale = sc; s.division = dv; s.octave = k % 5 - 2; s.callResponse = (seed / 3) % 2;
                     const int barsList[] { 8, 1, 2, 3, 16, 32 }; s.bars = barsList[k];
                     const double bpb[] { 4, 4, 3, 3.5, 4, 2.5 }; s.beatsPerBar = bpb[k];
                     if (t >= 0) s.traits = toggleTrait (0, t);
@@ -89,6 +89,37 @@ int main()
 
     { std::set<std::string> u; Settings s; for (int i = 0; i < 1000; ++i) { std::string k; for (auto& n : generate (s, i).notes) k += std::to_string (n.pitch) + "@" + std::to_string (n.start) + " "; u.insert (k); }
       std::printf ("unique melodies out of 1000: %zu\n", u.size()); check (u.size() > 995, "variety"); }
+
+    // Call and response: a breath after each call, open call endings, answers that land on the root and echo the rhythm
+    for (Mask m : { Mask (0), bit (Dark), bit (AnthemLead), bit (PedalRiff), bit (Breakdown), bit (Funky), bit (Slow), bit (ShredRun) })
+    {
+        int calls = 0, open = 0, answers = 0, home = 0, echoed = 0, echoable = 0;
+        for (int i = 0; i < 200; ++i)
+            for (int bars : { 1, 2, 4, 8, 16 })
+            {
+                Settings s; s.traits = m; s.bars = bars; s.callResponse = true; s.key = i % 12;
+                auto p = generate (s, i);
+                check (p.phraseBeats > 0 && p.phraseCount() >= 2, "has phrases");
+                for (int k = 0; k < p.phraseCount(); ++k)
+                {
+                    const double a = k * p.phraseBeats, b = a + p.phraseBeats; const Note* last = nullptr;
+                    for (auto& n : p.notes) if (n.start >= a - 1e-6 && n.start < b - 1e-6)
+                    {
+                        last = &n;
+                        if (! p.isResponse (k))
+                        {
+                            check (n.start + n.length <= a + p.phraseBeats * 0.75 + 0.1, "breath after the call");
+                            if (n.start < a + p.phraseBeats * 0.45) { ++echoable; for (auto& e : p.notes) if (std::abs (e.start - n.start - p.phraseBeats) < 1e-6) { ++echoed; break; } }
+                        }
+                    }
+                    check (last != nullptr, "every phrase has notes"); if (! last) continue;
+                    const bool root = (last->pitch - s.key + 120) % 12 == 0;
+                    if (p.isResponse (k)) { ++answers; home += root; } else { ++calls; open += ! root; }
+                }
+            }
+        std::printf ("call/response mask %llx: open calls %d/%d, resolved answers %d/%d, rhythm echoed %d/%d\n", (unsigned long long) m, open, calls, home, answers, echoed, echoable);
+        check (open > calls * 0.95 && home > answers * 0.95 && echoed > echoable * 0.97, "call and response shape");
+    }
 
     // Slight really means slight.
     for (double amt : { 0.1, 0.25, 0.5, 1.0 })

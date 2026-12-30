@@ -23,6 +23,7 @@ AudioProcessorValueTreeState::ParameterLayout layout()
     l.add (std::make_unique<AudioParameterInt>    (ParameterID { "octave", 1 }, "Octave", -2, 2, 0));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "amount", 1 }, "Variation amount", NormalisableRange<float> (5.0f, 100.0f, 1.0f), 25.0f));
     l.add (std::make_unique<AudioParameterBool>   (ParameterID { "follow", 1 }, "Play with DAW", true));
+    l.add (std::make_unique<AudioParameterBool>   (ParameterID { "callresponse", 1 }, "Call and response", false));
     l.add (std::make_unique<AudioParameterFloat>  (ParameterID { "preview", 1 }, "Preview sound", NormalisableRange<float> (0.0f, 100.0f, 1.0f), 60.0f));
     return l;
 }
@@ -31,7 +32,7 @@ ValueTree toTree (const ditty::Pattern& p, const Identifier& type)
 {
     String notes;
     for (auto& n : p.notes) notes << String (n.start, 6) << ' ' << String (n.length, 6) << ' ' << n.pitch << ' ' << n.velocity << ' ';
-    return ValueTree (type, { { "name", String (p.name) }, { "length", p.lengthBeats }, { "bar", p.beatsPerBar }, { "notes", notes } });
+    return ValueTree (type, { { "name", String (p.name) }, { "length", p.lengthBeats }, { "bar", p.beatsPerBar }, { "phrase", p.phraseBeats }, { "notes", notes } });
 }
 
 std::shared_ptr<const ditty::Pattern> fromTree (const ValueTree& t)
@@ -40,6 +41,8 @@ std::shared_ptr<const ditty::Pattern> fromTree (const ValueTree& t)
     p->name = t["name"].toString().toStdString();
     p->lengthBeats = jlimit (0.5, 2048.0, (double) t.getProperty ("length", 32.0));
     p->beatsPerBar = jlimit (0.5, 32.0, (double) t.getProperty ("bar", 4.0));
+    const double phrase = t.getProperty ("phrase", 0.0);
+    p->phraseBeats = phrase >= 0.25 && phrase <= p->lengthBeats ? phrase : 0.0;
     auto w = StringArray::fromTokens (t["notes"].toString(), " ", {});
     w.removeEmptyStrings();
     for (int i = 0; i + 3 < w.size(); i += 4)
@@ -67,6 +70,7 @@ ditty::Settings DittyProcessor::settings() const
     s.key = choice ("key"); s.scale = choice ("scale"); s.bars = choice ("bars");
     s.division = choice ("rate"); s.octave = choice ("octave");
     s.beatsPerBar = choice ("sync") ? hostBeatsPerBar.load() : 4.0;
+    s.callResponse = choice ("callresponse") != 0;
     const ScopedLock sl (modelLock);
     s.traits = mask; s.arpSteps = arp; s.arpLength = arpLen;
     return s;

@@ -23,6 +23,8 @@ Then put `Ditty.vst3` in `C:\Program Files\Common Files\VST3` and rescan. In Rea
 
 **Metalcore row.** Anthem lead (big chorus hook), Breakdown (low syncopated chugs), Pedal riff (melody over a muted low root), Industrial (driving synth pulse), Ethereal (high, wide, floating), Moody (sparse and off the beat), Shred run (fast scale sequences), Sickly sweet (cute and staccato with sour notes). Minor, Harmonic Minor and Phrygian suit them best.
 
+**Call and response.** When it's on, Generate writes phrases in pairs. The call ends on an open note and leaves a gap; the response echoes the call's rhythm in a new register and resolves to the root. With an arpeggio on, the response is the arp in another octave. Phrases are 2 bars each from 8 bars up, 1 bar each for shorter melodies.
+
 **Arp 3.** Draw in the bars. The bottom is a rest, 1 is the chord's root, and higher values climb the chord. Minus and plus set 2 to 8 steps.
 
 **Hearing it.** There is a simple built-in preview sound. To play your own synth live, put it after Ditty on the same track and turn Preview volume down. Turn off "Play with DAW" once you have dragged the clip out, or you will hear it twice.

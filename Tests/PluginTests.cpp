@@ -81,27 +81,29 @@ int main (int argc, char** argv)
     shot (*ed, out.getChildFile ("busy.png"));
     for (int i = 0; i < ditty::numTraits; ++i) if ((p.traitMask() >> i) & 1u) p.toggleTrait (i);
     for (int i : { (int) ditty::Dark, (int) ditty::PedalRiff, (int) ditty::Falling }) p.toggleTrait (i);
-    p.params.getParameter ("sync")->setValueNotifyingHost (0); p.generate(); p.makeVariation();
+    p.params.getParameter ("sync")->setValueNotifyingHost (0); p.params.getParameter ("callresponse")->setValueNotifyingHost (1); p.generate(); p.makeVariation();
     t.playing = false; p.auditioning = true; { float pk = 0; Transport u; run (p, u, 9, 512, pk); check (pk > 0.02f, "Play button works with the DAW stopped"); }
     ed.reset (p.createEditor()); MessageManager::getInstance()->runDispatchLoopUntil (300); shot (*ed, out.getChildFile ("arp.png"));
     ed->setSize (686, 534); shot (*ed, out.getChildFile ("small.png")); ed.reset();
 
     // Example melodies
-    struct Ex { const char* name; std::vector<int> traits; int key, scale, rate; float bpm; };
+    struct Ex { const char* name; std::vector<int> traits; int key, scale, rate; float bpm; bool cr = false; };
     for (auto& x : std::vector<Ex> { { "1 Dark Poppy Smooth", { ditty::Dark, ditty::Poppy, ditty::Smooth }, 9, 1, 8, 100 }, { "2 Fun Poppy Jumpy", { ditty::Fun, ditty::Poppy, ditty::Jumpy }, 0, 0, 8, 120 },
                                      { "3 Evil Trap Heavy", { ditty::Evil, ditty::Trap, ditty::Heavy }, 4, 5, 8, 140 }, { "4 Dreamy Arp Up-Down", { ditty::Dreamy, ditty::ArpUpDown }, 2, 6, 11, 96 },
                                      { "5 Anthem lead", { ditty::AnthemLead }, 9, 1, 8, 140 }, { "6 Pedal riff", { ditty::PedalRiff }, 0, 2, 8, 150 },
                                      { "7 Industrial", { ditty::Industrial, ditty::Dark }, 2, 2, 11, 125 }, { "8 Ethereal", { ditty::Ethereal }, 11, 1, 8, 130 },
                                      { "9 Moody", { ditty::Moody }, 1, 1, 8, 95 }, { "10 Shred run", { ditty::ShredRun }, 4, 2, 8, 140 },
-                                     { "11 Sickly sweet", { ditty::SicklySweet }, 6, 2, 8, 150 }, { "12 Breakdown", { ditty::Breakdown }, 0, 5, 8, 120 } })
+                                     { "11 Sickly sweet", { ditty::SicklySweet }, 6, 2, 8, 150 }, { "12 Breakdown", { ditty::Breakdown }, 0, 5, 8, 120 },
+                                     { "13 Call and response, Anthem lead", { ditty::AnthemLead }, 9, 1, 8, 140, true }, { "14 Call and response, Pedal riff", { ditty::PedalRiff }, 0, 2, 8, 150, true },
+                                     { "15 Call and response, Moody", { ditty::Moody }, 1, 1, 8, 95, true } })
     {
         DittyProcessor q; Transport u; u.playing = false; q.setPlayHead (&u); q.prepareToPlay (48000, 512);
         auto set = [&] (const char* id, float v) { auto* r = q.params.getParameter (id); r->setValueNotifyingHost (r->convertTo0to1 (v)); };
-        set ("sync", 0); set ("bpm", x.bpm); set ("key", (float) x.key); set ("scale", (float) x.scale); set ("rate", (float) x.rate); set ("preview", 100);
+        set ("sync", 0); set ("bpm", x.bpm); set ("key", (float) x.key); set ("scale", (float) x.scale); set ("rate", (float) x.rate); set ("preview", 100); set ("callresponse", x.cr ? 1.0f : 0.0f);
         for (int i : x.traits) q.toggleTrait (i);
         q.generate(); q.writeMidi (out.getChildFile (String (x.name) + ".mid")); q.auditioning = true;
         AudioBuffer<float> a (2, 512); MidiBuffer m; auto w = out.getChildFile (String (x.name) + ".raw"); w.deleteFile(); FileOutputStream o (w);
-        for (int i = 0, n = (int) (16 * 60 / x.bpm * 48000 / 512); i < n; ++i) { m.clear(); q.processBlock (a, m); for (int k = 0; k < 512; ++k) o.writeFloat (a.getSample (0, k)); }
+        for (int i = 0, n = (int) ((x.cr ? 32 : 16) * 60 / x.bpm * 48000 / 512); i < n; ++i) { m.clear(); q.processBlock (a, m); for (int k = 0; k < 512; ++k) o.writeFloat (a.getSample (0, k)); }
     }
 
     AudioPluginFormatManager fm; fm.addDefaultFormats(); OwnedArray<PluginDescription> found; VST3PluginFormat v3; v3.findAllTypesForFile (found, vst.getFullPathName());

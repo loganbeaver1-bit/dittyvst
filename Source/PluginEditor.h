@@ -110,7 +110,7 @@ private:
     Canvas canvas { *this };
     juce::TextButton syncDaw { "DAW" }, syncManual { "Manual" }, generate { "Generate" }, surprise { "Surprise me" }, clear { "Clear" },
                      previous { "<" }, next { ">" }, play { "Play" }, save { "Save MIDI" }, load { "Load MIDI" }, vary { "Make variation" },
-                     follow { "Play with DAW" }, fewer { "-" }, more { "+" };
+                     follow { "Play with DAW" }, callResponse { "Call and response" }, fewer { "-" }, more { "+" };
     juce::Slider bpm, rate, bars, amount, preview;
     juce::ComboBox key, scale, octave;
     juce::OwnedArray<juce::TextButton> chips;
@@ -121,7 +121,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::OwnedArray<APVTS::SliderAttachment> sliderLinks;
     juce::OwnedArray<APVTS::ComboBoxAttachment> comboLinks;
-    std::unique_ptr<APVTS::ButtonAttachment> followLink;
+    std::unique_ptr<APVTS::ButtonAttachment> followLink, callLink;
     juce::String status, variationSource, historyText;
     int seenVersion = 0, statusTicks = 0;
     bool seenSync = true, dragging = false, fileOver = false;

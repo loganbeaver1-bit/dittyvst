@@ -220,6 +220,87 @@ void applySwing (Pattern& p, double step, double swing)
     }
 }
 
+// Reshapes a finished melody into questions and answers.
+void callAndResponse (Pattern& p, const Tuning& tn, const Feel& f, bool arp, int pedalPitch, double step, Rng& r)
+{
+    const double bar = p.beatsPerBar;
+    const int bars = int (std::lround (p.lengthBeats / bar));
+    double phrase = bars >= 8 ? bar * 2 : bars >= 2 ? bar : bar * 0.5;
+    while (phrase < step * 3 && phrase * 4 <= p.lengthBeats + eps) phrase *= 2; // room for slow note rates
+    p.phraseBeats = phrase;
+
+    const bool hasPedal = f.pedal > 0 || f.chug > 0;
+    auto isPedal = [&] (const Note& n) { return hasPedal && n.pitch == pedalPitch; };
+    auto shiftNote = [&] (Note& n, int by) { if (! isPedal (n)) n.pitch = tn.pitch (tn.nearest (n.pitch) + by); };
+    const int answer = arp ? (f.reg > 4 ? -tn.n : tn.n) : r.pick (std::vector<int> { -4, -2, -2, 2, 2, 4 });
+
+    std::vector<Note> out, call;
+    for (int i = 0; i < p.phraseCount(); ++i)
+    {
+        const bool response = p.isResponse (i);
+        const double from = i * phrase, end = std::min (p.lengthBeats, from + phrase);
+        std::vector<Note> mine;
+        for (auto n : p.notes) if (n.start >= from - eps && n.start < end - eps) { n.start -= from; mine.push_back (n); }
+
+        if (response)
+        {
+            // Open with the call's rhythm and shape, moved to its own register, then go its own way.
+            if (! arp && ! call.empty())
+            {
+                mine.erase (std::remove_if (mine.begin(), mine.end(), [&] (const Note& n) { return n.start < phrase * 0.5 - eps; }), mine.end());
+                std::vector<Note> echo;
+                for (auto& n : call) if (n.start < phrase * 0.5 - eps && n.start < end - from - eps) echo.push_back (n);
+                mine.insert (mine.begin(), echo.begin(), echo.end());
+            }
+            if (mine.empty()) mine = call;
+            for (auto& n : mine) { shiftNote (n, answer); n.velocity -= 8; }
+        }
+
+        // Breathe: a long gap after the call, a short one after the response.
+        const double stop = std::min (end - from, phrase * (response ? 0.875 : 0.75));
+
+        // Sparse melodies can leave a phrase with nothing to say, so give it at least one note.
+        if (mine.empty() && ! p.notes.empty()) { mine.push_back (p.notes.front()); mine.front().start = stop; }
+        if (! mine.empty() && mine.front().start >= stop - eps)
+        {
+            const double was = mine.front().start;
+            for (auto& n : mine) if (std::abs (n.start - was) < eps) n.start = 0;
+        }
+        std::vector<Note> kept;
+        for (auto n : mine)
+            if (n.start < stop - eps) { n.length = std::min (n.length, std::max (0.05, stop - n.start)); kept.push_back (n); }
+
+        if (! arp && ! kept.empty())
+        {
+            // The call hangs on an open note; the response comes home to the root.
+            double lastStart = 0;
+            for (auto& n : kept) lastStart = std::max (lastStart, n.start);
+            int delta = 0; bool found = false;
+            for (auto& n : kept)
+            {
+                if (n.start < lastStart - eps) continue;
+                if (! found)
+                {
+                    found = true;
+                    const int deg = tn.nearest (n.pitch);
+                    int target = tn.n * int (std::lround (double (deg) / tn.n));
+                    if (! response)
+                    {
+                        target = snapToChord (tn, deg, int (std::lround (4 * tn.n / 7.0)) % tn.n, false);
+                        if (tn.interval (target) == 0) ++target;
+                    }
+                    delta = target - deg;
+                }
+                n.pitch = tn.pitch (tn.nearest (n.pitch) + delta);
+                if (f.gate >= 0.6) n.length = std::max (n.length, stop - n.start);
+            }
+        }
+        if (! response) call = kept;
+        for (auto n : kept) { n.start += from; out.push_back (n); }
+    }
+    p.notes = std::move (out);
+}
+
 struct MotifNote { double start, length; int degree; bool pedal, run; };
 using Motif = std::vector<MotifNote>;
 
@@ -486,6 +567,7 @@ Pattern generate (const Settings& s, uint64_t seed)
                 out.notes.push_back ({ n.start, n.length, tn.pitch (snapToChord (tn, deg + (tn.n >= 7 ? 2 : 1), chord, seventh)), n.velocity - 14 });
         }
     }
+    if (s.callResponse) callAndResponse (out, tn, f, arp, tn.pitch (tn.n * floorDiv (home, tn.n)), step, r);
     applySwing (out, step, f.swing);
     tidy (out, false);
     return out;
@@ -579,8 +661,10 @@ Pattern vary (const Pattern& src, const Settings& s, double amount, uint64_t see
         else if ((x -= wDrop) < 0 && w < 0.9 && groups.size() > 4) return;
         else if ((x -= wLength) < 0)
         {
+            // Don't sing through the breath between a call and its response
+            const double room = src.phraseBeats > 0 && next - start - g.front().length > src.phraseBeats * 0.1 ? start + g.front().length : next;
             const double k = f.gate < base.gate - 0.05 ? 0.5 : f.gate > base.gate + 0.05 ? 2.0 : (r.chance (0.5) ? 0.6 : 1.5);
-            for (auto& n : g) n.length = clampd (n.length * k, 0.06, std::max (0.06, k > 1 ? std::max (n.length, next - start) : n.length));
+            for (auto& n : g) n.length = clampd (n.length * k, 0.06, std::max (0.06, k > 1 ? std::max (n.length, room - start) : n.length));
         }
         else if ((x -= wShift) < 0 && start > 0.2 && next - start > 0.2)
         {

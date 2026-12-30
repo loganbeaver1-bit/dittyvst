@@ -14,7 +14,12 @@ struct Pattern
 {
     std::vector<Note> notes;
     double lengthBeats = 32.0, beatsPerBar = 4.0;
+    double phraseBeats = 0; // call and response: length of each phrase, 0 when not used
     std::string name;
+
+    int  phraseCount() const { return phraseBeats > 0 ? int ((lengthBeats - 1.0e-6) / phraseBeats) + 1 : 0; }
+    // Phrases alternate; a leftover last phrase answers too, so the melody always ends resolved.
+    bool isResponse (int phrase) const { return phrase % 2 == 1 || (phrase > 0 && phrase == phraseCount() - 1); }
 };
 
 struct Scale    { const char* name; std::vector<int> steps; };
@@ -72,6 +77,7 @@ struct Settings
     Mask traits = 0;
     std::array<int, maxArpSteps> arpSteps { 1, 3, 2, 4, 3, 5, 4, 2 }; // 0 = rest, 1.. = chord tone
     int arpLength = 8;
+    bool callResponse = false;
 };
 
 Pattern generate (const Settings&, uint64_t seed);

@@ -149,6 +149,14 @@ void RollView::paint (Graphics& g)
         g.fillRect (x, area.getY() - (b % every == 0 ? 6.0f : 0.0f), 1.0f, area.getHeight() + (b % every == 0 ? 6.0f : 0.0f));
         if (b % every == 0) { g.setColour (theme::screenText); g.drawText (String (b + 1), Rectangle<float> (x + 4, area.getY() - 18, 40, 15), Justification::centredLeft); }
     }
+    for (int i = 0; i < p->phraseCount(); ++i)
+    {
+        const bool answer = p->isResponse (i);
+        const float x = xFor (i * p->phraseBeats), w = xFor (jmin (p->lengthBeats, (i + 1) * p->phraseBeats)) - x;
+        if (answer) { g.setColour (theme::screenText.withAlpha (0.10f)); g.fillRect (x, area.getY(), w, area.getHeight()); }
+        g.setColour (theme::screenText);
+        if (w > 90) g.drawText (answer ? "Response" : "Call", Rectangle<float> (x + 24, area.getY() - 18, w - 26, 15), Justification::centredLeft);
+    }
     for (auto& n : p->notes)
     {
         const float x = xFor (n.start), w = jmax (2.0f, xFor (n.start + n.length) - x - 1.0f);
@@ -221,7 +229,7 @@ DittyEditor::DittyEditor (DittyProcessor& p) : AudioProcessorEditor (p), proc (p
     add (syncDaw, "Follow the project tempo"); add (syncManual, "Use your own tempo");
     add (generate, ""); add (surprise, "Pick random traits and generate"); add (clear, "Turn all traits off");
     add (previous, "Previous melody"); add (next, "Next melody"); add (play, ""); add (save, ""); add (load, "");
-    add (vary, ""); add (follow, ""); add (fewer, "Fewer steps"); add (more, "More steps");
+    add (vary, ""); add (follow, ""); add (callResponse, "Phrases come in pairs: a question that hangs, then an answer that resolves"); add (fewer, "Fewer steps"); add (more, "More steps");
     for (auto* s : { &bpm, &rate, &bars, &amount, &preview }) add (*s, "");
     bpm.setTooltip ("Drag, or double-click to type a tempo");
     for (auto* c : { &key, &scale, &octave }) add (*c, "");
@@ -256,6 +264,8 @@ DittyEditor::DittyEditor (DittyProcessor& p) : AudioProcessorEditor (p), proc (p
     comboLinks.add (new APVTS::ComboBoxAttachment (p.params, "octave", octave));
     follow.setClickingTogglesState (true);
     followLink = std::make_unique<APVTS::ButtonAttachment> (p.params, "follow", follow);
+    callResponse.setClickingTogglesState (true);
+    callLink = std::make_unique<APVTS::ButtonAttachment> (p.params, "callresponse", callResponse);
     bpm.setNumDecimalPlacesToDisplay (1);
     for (auto* s : { &rate, &bars, &amount }) s->onValueChange = [this] { canvas.repaint(); };
 
@@ -362,6 +372,7 @@ void DittyEditor::layoutCanvas()
             fewer.setBounds (x + 222, row, 30, h); more.setBounds (x + 256, row, 30, h);
             surprise.setBounds (at::right - 187, row, 118, h); clear.setBounds (at::right - 64, row, 64, h);
         }
+        if (group == ditty::Group::style) callResponse.setBounds (at::right - 164, row, 164, h);
         row += h + 7;
     }
     roll.setBounds (at::left, at::roll, at::right - at::left, 236);
