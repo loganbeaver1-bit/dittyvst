@@ -52,7 +52,7 @@ int main()
                 }
 
     // Do the traits audibly do what they say? Averages over 300 melodies each.
-    auto avg = [] (uint32_t m, std::function<double (const Pattern&)> fn)
+    auto avg = [] (Mask m, std::function<double (const Pattern&)> fn)
     { double a = 0; for (int i = 0; i < 300; ++i) { Settings s; s.traits = m; a += fn (generate (s, 9000 + i)); } return a / 300; };
     auto count = [] (const Pattern& p) { return double (p.notes.size()); };
     auto pitch = [] (const Pattern& p) { double a = 0; for (auto& n : p.notes) a += n.pitch; return a / p.notes.size(); };
@@ -65,12 +65,12 @@ int main()
     std::set<std::string> rows;
     for (int t = -1; t < numTraits; ++t)
     {
-        uint32_t m = t < 0 ? 0 : 1u << t; char row[128];
+        Mask m = t < 0 ? 0 : Mask (1) << t; char row[128];
         std::snprintf (row, sizeof row, "%5.1f %5.1f %5.2f %5.1f %5.2f %5.2f %6.2f", avg (m, count), avg (m, pitch), avg (m, len), avg (m, vel), avg (m, jump), avg (m, off), avg (m, rise));
         std::printf ("%-16s %s\n", t < 0 ? "(none)" : traits()[t].name, row);
         check (rows.insert (row).second, "trait has an effect", t < 0 ? "none" : traits()[t].name);
     }
-    auto bit = [] (int t) { return 1u << t; };
+    auto bit = [] (int t) { return Mask (1) << t; };
     check (avg (bit (Dark), pitch) < avg (bit (Light), pitch) - 8, "dark lower than light");
     check (avg (bit (Quick), count) > 2.5 * avg (bit (Slow), count), "quick busier than slow");
     check (avg (bit (LongNotes), len) > 2.5 * avg (bit (ShortNotes), len), "long vs short");
@@ -78,6 +78,14 @@ int main()
     check (avg (bit (Jumpy), jump) > 1.4 * avg (bit (Smooth), jump), "jumpy vs smooth");
     check (avg (bit (Rising), rise) > 2 && avg (bit (Falling), rise) < -2, "rising / falling");
     check (avg (bit (Funky), off) > avg (bit (Clean), off) + 0.1, "funky off the beat");
+
+    auto steps = [] (const Pattern& p) { int c = 0; for (size_t i = 1; i < p.notes.size(); ++i) { int d = std::abs (p.notes[i].pitch - p.notes[i-1].pitch); c += d > 0 && d <= 3; } return double (c) / p.notes.size(); };
+    auto root = [] (const Pattern& p) { int c = 0; for (auto& n : p.notes) c += n.pitch % 12 == 0; return double (c) / p.notes.size(); };
+    std::printf ("share of root notes: none %.2f, breakdown %.2f, pedal riff %.2f. stepwise: none %.2f, shred %.2f\n", avg (0, root), avg (bit (Breakdown), root), avg (bit (PedalRiff), root), avg (0, steps), avg (bit (ShredRun), steps));
+    check (avg (bit (Breakdown), root) > 0.6, "breakdown chugs the root");
+    check (avg (bit (PedalRiff), root) > avg (0, root) + 0.2, "pedal riff returns to the root");
+    check (avg (bit (ShredRun), steps) > 0.6 && avg (bit (ShredRun), count) > 1.7 * avg (0, count), "shred is fast and stepwise");
+    check (avg (bit (Ethereal), pitch) > avg (bit (Breakdown), pitch) + 24, "ethereal far above breakdown");
 
     { std::set<std::string> u; Settings s; for (int i = 0; i < 1000; ++i) { std::string k; for (auto& n : generate (s, i).notes) k += std::to_string (n.pitch) + "@" + std::to_string (n.start) + " "; u.insert (k); }
       std::printf ("unique melodies out of 1000: %zu\n", u.size()); check (u.size() > 995, "variety"); }
@@ -98,8 +106,8 @@ int main()
     for (int i = 0; i < 240; ++i) { Settings s; s.key = i % 12; s.scale = (i / 12) % 2; int k, sc; detectKey (generate (s, i), k, sc); right += scaleFit (generate (s, i), k, sc) > 0.95; exact += k == s.key && sc == s.scale; }
     check (right > 230, "key detection");
     std::printf ("key detection fits the melody: %d/240, exact root and mode: %d/240\n", right, exact);
-    check (toggleTrait (1u << Quick, Slow) == 1u << Slow && toggleTrait (1u << ArpUp, ArpCustom) == 1u << ArpCustom, "opposites clear");
-    { Settings s; s.traits = 1u << ArpCustom; s.arpLength = 4; s.arpSteps = { 1, 0, 2, 3 }; auto p = generate (s, 3);
+    check (toggleTrait (Mask (1) << Quick, Slow) == Mask (1) << Slow && toggleTrait (Mask (1) << ArpUp, ArpCustom) == Mask (1) << ArpCustom, "opposites clear");
+    { Settings s; s.traits = Mask (1) << ArpCustom; s.arpLength = 4; s.arpSteps = { 1, 0, 2, 3 }; auto p = generate (s, 3);
       for (auto& n : p.notes) check (std::fabs (std::fmod (n.start, 2.0) - 0.5) > 1e-6, "custom arp rest honoured");
       check (p.notes[0].pitch % 12 == 0 && p.notes[0].start == 0, "custom arp step 1 is the root");
       check (p.notes.size() == 48, "custom arp plays every step", std::to_string (p.notes.size())); }

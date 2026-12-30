@@ -159,6 +159,7 @@ void DittyProcessor::surpriseTraits()
                 const int t = random.nextInt ({ first[g], last[g] + 1 });
                 if (((mask >> t) & 1u) == 0) mask = ditty::toggleTrait (mask, t);
             }
+        if (random.nextInt (3) == 0) mask = ditty::toggleTrait (mask, random.nextInt ({ ditty::AnthemLead, ditty::numTraits }));
         if (random.nextInt (4) == 0) mask = ditty::toggleTrait (mask, ditty::ArpUp + random.nextInt (3));
     }
     ++version;
@@ -177,7 +178,7 @@ DittyProcessor::Entry DittyProcessor::current() const
 }
 int DittyProcessor::historyIndex() const { const ScopedLock sl (modelLock); return position; }
 int DittyProcessor::historySize() const  { const ScopedLock sl (modelLock); return (int) history.size(); }
-uint32_t DittyProcessor::traitMask() const { const ScopedLock sl (modelLock); return mask; }
+ditty::Mask DittyProcessor::traitMask() const { const ScopedLock sl (modelLock); return mask; }
 std::array<int, ditty::maxArpSteps> DittyProcessor::arpSteps() const { const ScopedLock sl (modelLock); return arp; }
 int DittyProcessor::arpLength() const { const ScopedLock sl (modelLock); return arpLen; }
 
@@ -488,8 +489,8 @@ void DittyProcessor::setStateInformation (const void* data, int size)
         const ScopedLock sl (modelLock);
         history = std::move (loaded);
         position = history.empty() ? -1 : jlimit (0, (int) history.size() - 1, (int) m["position"]);
-        mask = (uint32_t) (int64) m["traits"];
-        mask &= (1u << ditty::numTraits) - 1u;
+        mask = (ditty::Mask) (int64) m["traits"];
+        mask &= (ditty::Mask (1) << ditty::numTraits) - 1;
         auto steps = StringArray::fromTokens (m["arp"].toString(), " ", {});
         for (int i = 0; i < ditty::maxArpSteps && i < steps.size(); ++i) if (steps[i].isNotEmpty()) arp[(size_t) i] = jlimit (0, ditty::maxArpValue, steps[i].getIntValue());
         arpLen = jlimit (2, ditty::maxArpSteps, (int) m.getProperty ("arpLength", 8));

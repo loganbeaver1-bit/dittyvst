@@ -26,7 +26,7 @@ public:
     // --- What the editor shows ---
     Entry current() const;
     int historyIndex() const, historySize() const;
-    uint32_t traitMask() const;
+    ditty::Mask traitMask() const;
     std::array<int, ditty::maxArpSteps> arpSteps() const;
     int arpLength() const;
     double currentBpm() const          { return shownBpm.load(); }
@@ -68,7 +68,7 @@ private:
     juce::CriticalSection modelLock;
     std::deque<Entry> history;
     int position = -1, melodyCount = 0, variationCount = 0;
-    uint32_t mask = 0;
+    ditty::Mask mask = 0;
     std::array<int, ditty::maxArpSteps> arp { 1, 3, 2, 4, 3, 5, 4, 2 };
     int arpLen = 8;
     juce::Random random;

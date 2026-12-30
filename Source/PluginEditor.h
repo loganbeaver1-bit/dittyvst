@@ -70,12 +70,12 @@ private:
     DittyProcessor& proc;
 };
 
-// Everything is laid out once at 980 x 720 and scaled as a whole.
+// Everything is laid out once at 980 x 763 and scaled as a whole.
 class DittyEditor final : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget,
                           public juce::DragAndDropContainer, private juce::Timer
 {
 public:
-    static constexpr int baseWidth = 980, baseHeight = 720;
+    static constexpr int baseWidth = 980, baseHeight = 763;
 
     explicit DittyEditor (DittyProcessor&);
     ~DittyEditor() override;

@@ -29,9 +29,9 @@ struct Rng
 
 double clampd (double v, double lo, double hi) { return std::max (lo, std::min (hi, v)); }
 int floorDiv (int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
-bool has (uint32_t mask, int t) { return ((mask >> t) & 1u) != 0; }
+bool has (Mask mask, int t) { return ((mask >> t) & Mask (1)) != 0; }
 
-Feel combine (uint32_t mask)
+Feel combine (Mask mask)
 {
     Feel f;
     f.density = 0.66; f.gate = 0.88; f.leap = 0.24; f.sync = 0.2; f.vel = 88; f.velVar = 7;
@@ -43,15 +43,16 @@ Feel combine (uint32_t mask)
         f.reg += d.reg; f.density += d.density; f.gate += d.gate; f.leap += d.leap; f.tension += d.tension;
         f.sync += d.sync; f.vel += d.vel; f.velVar += d.velVar; f.repeat += d.repeat; f.swing += d.swing;
         f.slope += d.slope; f.stable += d.stable; f.octaves += d.octaves; f.harmony += d.harmony;
-        f.ratchet += d.ratchet; f.speed += d.speed;
+        f.ratchet += d.ratchet; f.pedal += d.pedal; f.chug += d.chug; f.run += d.run; f.speed += d.speed;
     }
-    f.reg = clampd (f.reg, -20, 16);        f.density = clampd (f.density, 0.2, 0.97);
+    f.reg = clampd (f.reg, -24, 16);        f.density = clampd (f.density, 0.2, 0.97);
     f.gate = clampd (f.gate, 0.25, 1.0);    f.leap = clampd (f.leap, 0.02, 0.8);
     f.tension = clampd (f.tension, -1, 1);  f.sync = clampd (f.sync, 0, 0.9);
     f.vel = clampd (f.vel, 45, 112);        f.velVar = clampd (f.velVar, 0, 22);
     f.repeat = clampd (f.repeat, 0.05, 1);  f.swing = clampd (f.swing, 0, 1);
     f.stable = clampd (f.stable, 0.15, 1);  f.octaves = clampd (f.octaves, 0, 0.9);
     f.harmony = clampd (f.harmony, 0, 0.6); f.ratchet = clampd (f.ratchet, 0, 0.5);
+    f.pedal = clampd (f.pedal, 0, 0.95);    f.chug = clampd (f.chug, 0, 0.9);  f.run = clampd (f.run, 0, 1);
     return f;
 }
 
@@ -150,7 +151,7 @@ int snapToChord (const Tuning& tn, int deg, int chordRoot, bool seventh)
     return best;
 }
 
-std::vector<int> chooseProgression (const Feel& f, uint32_t mask, Rng& r)
+std::vector<int> chooseProgression (const Feel& f, Mask mask, Rng& r)
 {
     using P = std::vector<std::vector<int>>;
     static const P bright  { {0,4,5,3}, {0,3,4,3}, {3,0,4,5}, {0,5,3,4}, {0,3,0,4} },
@@ -158,8 +159,13 @@ std::vector<int> chooseProgression (const Feel& f, uint32_t mask, Rng& r)
                    dark    { {0,5,2,6}, {0,0,5,6}, {0,3,5,4}, {0,5,3,4}, {0,2,5,6} },
                    evil    { {0,1,0,6}, {0,0,1,0}, {0,5,1,4}, {0,1,5,4} },
                    still   { {0,0,0,0}, {0,0,5,5}, {0,0,3,3}, {0,0,0,6} },
+                   metal   { {0,5,2,6}, {5,6,0,0}, {0,5,6,4}, {0,3,5,6}, {0,0,5,6}, {5,2,6,0} },
+                   chug    { {0,0,0,1}, {0,0,0,0}, {0,0,5,1}, {0,0,0,6} },
                    jazz    { {1,4,0,5}, {0,5,1,4}, {2,5,1,4}, {0,3,1,4} };
     if (has (mask, Hypnotic)) return r.pick (still);
+    if (has (mask, Breakdown)) return r.pick (chug);
+    if (has (mask, AnthemLead) || has (mask, PedalRiff) || has (mask, Industrial) || has (mask, Ethereal)
+        || has (mask, Moody) || has (mask, ShredRun)) return r.pick (metal);
     if (has (mask, Jazzy))    return r.pick (jazz);
     if (f.tension > 0.65)     return r.pick (evil);
     if (f.tension > 0.2)      return r.pick (dark);
@@ -214,7 +220,7 @@ void applySwing (Pattern& p, double step, double swing)
     }
 }
 
-struct MotifNote { double start, length; int degree; };
+struct MotifNote { double start, length; int degree; bool pedal, run; };
 using Motif = std::vector<MotifNote>;
 
 Motif makeMotif (const std::vector<Cell>& steps, double span, double bar, double step, const Feel& f, bool arp, bool exact, Rng& r)
@@ -236,11 +242,20 @@ Motif makeMotif (const std::vector<Cell>& steps, double span, double bar, double
     }
     Motif m;
     int deg = r.pick (std::vector<int> { 0, 0, 2, 2, 4, 1 }), lastLeap = 0;
+    const bool run = ! arp && r.chance (f.run);
+    const int runBase = r.range (-2, 2), runDir = r.chance (0.5 + 0.4 * f.slope) ? 1 : -1, runSize = r.range (3, 4);
     for (size_t i = 0; i < on.size(); ++i)
     {
         double gap = (i + 1 < on.size() ? on[i + 1].start : span) - on[i].start;
         double len = f.gate >= 0.6 ? gap * f.gate : std::min (gap, step * f.gate);
-        m.push_back ({ on[i].start, len, deg });
+        const bool pedal = ! arp && r.chance (weight (on[i].start, bar) >= 0.6 ? f.chug : f.pedal);
+        if (run) // the classic sequence 1234, 2345, 3456... turning around at the edge of the range
+        {
+            const int k = int (i), climb = (k / runSize) % 8;
+            deg = runBase + runDir * (k % runSize + (climb < 5 ? climb : 8 - climb));
+        }
+        m.push_back ({ on[i].start, pedal ? std::min (len, step * 0.6) : len, deg, pedal, run && ! pedal });
+        if (run) continue;
 
         double up = clampd (0.5 + f.slope * 0.22 - deg * 0.09, 0.08, 0.92);
         if (lastLeap != 0) { deg += lastLeap > 0 ? -1 : 1; lastLeap = 0; }
@@ -324,21 +339,30 @@ const std::vector<Trait>& traits()
         T ("Arp 1: Up",       arp, -1, f.vel = 0)
         T ("Arp 2: Up/Down",  arp, -1, f.vel = 0)
         T ("Arp 3: Custom",   arp, -1, f.vel = 0)
+        // Metalcore
+        T ("Anthem lead",  core, -1, f.reg = 5; f.density = -0.12; f.gate = 0.12; f.leap = 0.06; f.tension = 0.15; f.stable = 0.2; f.repeat = 0.22; f.octaves = 0.35; f.vel = 14)
+        T ("Breakdown",    core, -1, f.reg = -24; f.density = -0.04; f.gate = -0.5; f.sync = 0.4; f.pedal = 0.75; f.chug = 0.8; f.tension = 0.75; f.repeat = 0.25; f.stable = -0.3; f.vel = 22; f.velVar = -3)
+        T ("Pedal riff",   core, -1, f.reg = -5; f.density = 0.26; f.gate = -0.1; f.pedal = 0.85; f.tension = 0.3; f.repeat = 0.2; f.sync = 0.05; f.vel = 12)
+        T ("Industrial",   core, -1, f.reg = -7; f.density = 0.26; f.gate = -0.42; f.leap = -0.12; f.tension = 0.45; f.repeat = 0.35; f.pedal = 0.35; f.sync = -0.1; f.velVar = -5; f.vel = 8)
+        T ("Ethereal",     core, -1, f.reg = 10; f.density = -0.26; f.gate = 0.15; f.leap = 0.22; f.harmony = 0.25; f.stable = -0.1; f.vel = -12)
+        T ("Moody",        core, -1, f.reg = -3; f.density = -0.2; f.gate = 0.05; f.leap = -0.12; f.sync = 0.32; f.tension = 0.2; f.repeat = 0.2; f.vel = -12; f.velVar = 3)
+        T ("Shred run",    core, -1, f.reg = 5; f.speed = 1; f.density = 0.3; f.run = 0.85; f.gate = 0.05; f.sync = -0.1; f.vel = 8)
+        T ("Sickly sweet", core, -1, f.reg = 9; f.density = 0.06; f.gate = -0.4; f.leap = 0.2; f.sync = 0.1; f.tension = 0.6; f.stable = 0.1; f.repeat = 0.25; f.velVar = 2)
         #undef T
         return v;
     }();
     return t;
 }
 
-uint32_t toggleTrait (uint32_t mask, int t)
+Mask toggleTrait (Mask mask, int t)
 {
-    const uint32_t bit = 1u << t;
+    const Mask bit = Mask (1) << t;
     if (mask & bit) return mask & ~bit;
     mask |= bit;
     const auto& tr = traits()[size_t (t)];
-    if (tr.opposite >= 0) mask &= ~(1u << tr.opposite);
+    if (tr.opposite >= 0) mask &= ~(Mask (1) << tr.opposite);
     if (tr.group == Group::arp)
-        for (int a : { ArpUp, ArpUpDown, ArpCustom }) if (a != t) mask &= ~(1u << a);
+        for (int a : { ArpUp, ArpUpDown, ArpCustom }) if (a != t) mask &= ~(Mask (1) << a);
     return mask;
 }
 
@@ -391,7 +415,7 @@ Pattern generate (const Settings& s, uint64_t seed)
         if (! repeated) it = motifs.emplace (id, makeMotif (steps, span, bar, step, f, arp, exact, r)).first;
         Motif m = it->second;
         if (repeated && ! arp)
-            for (auto& n : m) if (r.chance ((1.0 - f.repeat) * 0.3)) n.degree += r.chance (0.5) ? 1 : -1;
+            for (auto& n : m) if (r.chance ((1.0 - f.repeat) * 0.3)) n.degree += n.run ? 0 : r.chance (0.5) ? 1 : -1;
 
         for (size_t i = 0; i < m.size(); ++i)
         {
@@ -428,14 +452,19 @@ Pattern generate (const Settings& s, uint64_t seed)
                 else
                     deg = snapToChord (tn, home + ramp + tone (k + arpShift) - tn.n / 2, chord, seventh);
             }
+            else if (m[i].pedal && ! last)
+            {
+                deg = tn.n * floorDiv (home, tn.n); // the key's root, held under whatever the chords do
+                lastPitch = -1;
+            }
             else
             {
                 deg = home + ramp + m[i].degree + shift;
                 if (last && f.tension < 0.6) deg = snapToChord (tn, deg, 0, false);
-                else if (w >= 0.6 && r.chance (f.stable)) deg = snapToChord (tn, deg, chord, seventh);
-                else deg = colour (tn, deg, f.tension, r);
+                else if (m[i].run ? w > 0.9 : w >= 0.6 && r.chance (f.stable)) deg = snapToChord (tn, deg, chord, seventh);
+                else if (! m[i].run) deg = colour (tn, deg, f.tension, r);
                 same = tn.pitch (deg) == lastPitch ? same + 1 : 0;
-                if (same >= 2 && f.repeat < 0.9) { deg += r.chance (0.5) ? 1 : -1; same = 0; }
+                if (same >= 2 && ! m[i].run && f.repeat < 0.9) { deg += r.chance (0.5) ? 1 : -1; same = 0; }
                 lastPitch = tn.pitch (deg);
             }
 
@@ -453,7 +482,7 @@ Pattern generate (const Settings& s, uint64_t seed)
             }
             out.notes.push_back (n);
             if (w >= 0.6 && r.chance (f.octaves)) out.notes.push_back ({ n.start, n.length, n.pitch - 12, n.velocity - 6 });
-            if (r.chance (f.harmony))
+            if (! m[i].pedal && r.chance (f.harmony))
                 out.notes.push_back ({ n.start, n.length, tn.pitch (snapToChord (tn, deg + (tn.n >= 7 ? 2 : 1), chord, seventh)), n.velocity - 14 });
         }
     }

@@ -21,6 +21,8 @@ Then put `Ditty.vst3` in `C:\Program Files\Common Files\VST3` and rescan. In Rea
 
 **Variations.** Load a MIDI file (button, or drop it on the window) or use a melody you generated. Set the amount and press Make variation. Each press starts again from the original, so it never drifts away. The selected traits steer what changes.
 
+**Metalcore row.** Anthem lead (big chorus hook), Breakdown (low syncopated chugs), Pedal riff (melody over a muted low root), Industrial (driving synth pulse), Ethereal (high, wide, floating), Moody (sparse and off the beat), Shred run (fast scale sequences), Sickly sweet (cute and staccato with sour notes). Minor, Harmonic Minor and Phrygian suit them best.
+
 **Arp 3.** Draw in the bars. The bottom is a rest, 1 is the chord's root, and higher values climb the chord. Minus and plus set 2 to 8 steps.
 
 **Hearing it.** There is a simple built-in preview sound. To play your own synth live, put it after Ditty on the same track and turn Preview volume down. Turn off "Play with DAW" once you have dragged the clip out, or you will hear it twice.

@@ -19,7 +19,7 @@ struct Pattern
 
 struct Scale    { const char* name; std::vector<int> steps; };
 struct Division { const char* name; double beats; };
-enum class Group { mood, style, motion, arp };
+enum class Group { mood, style, motion, arp, core };
 
 // How a trait bends the generator. Values of all selected traits are added together.
 struct Feel
@@ -38,6 +38,9 @@ struct Feel
     double octaves = 0;    // octave doubling
     double harmony = 0;    // added chord tone above
     double ratchet = 0;    // rapid repeated hits
+    double pedal = 0;      // weak-beat notes drop to a muted low root (metalcore riffing)
+    double chug = 0;       // the same on strong beats
+    double run = 0;        // chance that a phrase is a fast scale sequence
     int    speed = 0;      // -1 = half speed, +1 = double speed
 };
 
@@ -46,7 +49,11 @@ struct Trait { const char* name; Group group; Feel feel; int opposite; };
 enum TraitId { Dark, Light, Evil, Fun, Sad, Dreamy, Tense, Epic, Chill,
                Poppy, Heavy, Clean, Funky, Trap, Jazzy, Retro, Hypnotic,
                Quick, Slow, LongNotes, ShortNotes, Sparse, Busy, Smooth, Jumpy, Rising, Falling,
-               ArpUp, ArpUpDown, ArpCustom, numTraits };
+               ArpUp, ArpUpDown, ArpCustom,
+               // Saved projects store these positions, so only ever add new traits at the end
+               AnthemLead, Breakdown, PedalRiff, Industrial, Ethereal, Moody, ShredRun, SicklySweet, numTraits };
+
+using Mask = uint64_t; // one bit per trait
 
 const std::vector<Scale>&    scales();
 const std::vector<Division>& divisions();
@@ -56,13 +63,13 @@ const char* keyName (int key);
 constexpr int defaultDivision = 8, maxArpSteps = 8, maxArpValue = 8;
 
 // Turns a trait on or off, clearing its opposite (Quick/Slow, one arpeggio at a time...).
-uint32_t toggleTrait (uint32_t mask, int trait);
+Mask toggleTrait (Mask mask, int trait);
 
 struct Settings
 {
     int key = 0, scale = 1, bars = 8, division = defaultDivision, octave = 0;
     double beatsPerBar = 4.0;
-    uint32_t traits = 0;
+    Mask traits = 0;
     std::array<int, maxArpSteps> arpSteps { 1, 3, 2, 4, 3, 5, 4, 2 }; // 0 = rest, 1.. = chord tone
     int arpLength = 8;
 };

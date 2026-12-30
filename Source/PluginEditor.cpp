@@ -335,7 +335,7 @@ void DittyEditor::paintOverChildren (Graphics& g)
 }
 
 // Row positions shared by layout and labels
-namespace at { constexpr int setup = 58, traits = 134, roll = 336, make = 584, variation = 654, left = 16, right = 964; }
+namespace at { constexpr int setup = 58, traits = 134, roll = 379, make = 627, variation = 697, left = 16, right = 964; }
 
 void DittyEditor::layoutCanvas()
 {
@@ -348,7 +348,7 @@ void DittyEditor::layoutCanvas()
 
     // Trait chips, one row per group (motion is the widest)
     int row = at::traits;
-    for (auto group : { ditty::Group::mood, ditty::Group::style, ditty::Group::motion, ditty::Group::arp })
+    for (auto group : { ditty::Group::mood, ditty::Group::style, ditty::Group::core, ditty::Group::motion, ditty::Group::arp })
     {
         std::vector<int> ids;
         for (int i = 0; i < ditty::numTraits; ++i) if (ditty::traits()[(size_t) i].group == group) ids.push_back (i);
@@ -406,8 +406,8 @@ void DittyEditor::paintCanvas (Graphics& g)
     label ("Bars", 492, y, 60);           value (String (roundToInt (bars.getValue())), 560, y, 60);
     label ("Key", 648, y, 60);            label ("Scale", 720, y, 100);     label ("Octave", 894, y, 70);
 
-    const char* groups[] { "Mood", "Style", "Motion", "Arpeggio" };
-    for (int i = 0; i < 4; ++i) label (groups[i], 16, at::traits + i * 43 + (i == 3 ? 13 : 9), 66);
+    const char* groups[] { "Mood", "Style", "Metalcore", "Motion", "Arpeggio" };
+    for (int i = 0; i < 5; ++i) label (groups[i], 16, at::traits + i * 43 + (i == 4 ? 13 : 9), 68);
 
     g.setColour (theme::ink);
     g.setFont (look.text (15.0f, true));
